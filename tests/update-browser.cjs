@@ -29,9 +29,17 @@ const { chromium, expect } = require("playwright/test"),
       path.join(root, "fixture.mjs"),
       `import './experiment-state.mjs';document.body.dataset.version='${version}';window.veto=false;window.labWorkbench={isBusy:()=>window.veto,saveReading:async()=>({code:document.querySelector('#source').value,output:document.querySelector('#output').textContent}),restoreReading:async saved=>{document.querySelector('#source').value=saved.code;document.querySelector('#output').textContent=saved.output;}};dispatchEvent(new Event('lab-workbench-ready'));`,
     );
+    await fs.writeFile(path.join(root, "offline-proof.bin"), "Offline release proof " + version);
     releases[version] = await buildOffline(root);
   }
   let phase = "legacy";
+  let heldRelease = null, hold, releaseHold, heldRequests = 0, corruptRelease = null;
+  const offlineProof = "offline-proof.bin";
+  function holdProof(id) {
+    heldRelease = id; heldRequests = 0;
+    hold = new Promise(resolve => { releaseHold = resolve; });
+  }
+  function unblockProof() { heldRelease = null; releaseHold?.(); }
   const legacyFiles = ["index.html", "lab.mjs", "runtime/libv86.mjs"];
   const legacyHTML =
     '<html><body><p id="legacy">Original open lesson</p></body></html>';
@@ -68,7 +76,11 @@ const { chromium, expect } = require("playwright/test"),
       if (pin)
         root =
           roots[Object.keys(releases).find((v) => releases[v].id === pin[1])];
-      const body = await fs.readFile(path.join(root, name));
+      let body = await fs.readFile(path.join(root, name));
+      if (pin && name.endsWith("/" + offlineProof)) {
+        if (pin[1] === heldRelease) { heldRequests++; await hold; }
+        if (pin[1] === corruptRelease) body = Buffer.from(body.map(byte => byte ^ 1));
+      }
       res
         .writeHead(200, {
           "Content-Type": name.endsWith(".html")
@@ -179,6 +191,7 @@ const { chromium, expect } = require("playwright/test"),
       { timeout: 30000 },
     );
     await expect(p.locator("#app-status-open [data-badge='update']")).toBeVisible();
+    await expect(p.locator("#app-status-open .lab-header-badge")).toHaveAttribute("data-badge", "saved");
     await p.locator("#download-update").click();
     await expect(p.locator("#restart-update")).toBeVisible({ timeout: 30000 });
     await q.evaluate(() => (window.veto = true));
@@ -240,6 +253,75 @@ const { chromium, expect } = require("playwright/test"),
       "An empty old cache is not an offline copy",
     );
     await empty.close();
+    // Fresh profile: drive the real worker with a gated fixture asset. A
+    // cancelled first save is not a failed verification or a ready copy.
+    phase = "a";
+    let lifecycle = await browser.newContext(), l = await lifecycle.newPage();
+    try {
+      await l.goto(base);
+      let button = l.locator("#app-status-open"), badge = button.locator(".lab-header-badge");
+      const assertBadge = async (state, description) => {
+        await expect(badge).toHaveAttribute("data-badge", state, { timeout: 30000 });
+        await expect(button).toHaveAccessibleName("App status and offline access: " + description);
+        await expect(l.locator("#app-status-open-announcement")).toHaveText("App status and offline access: " + description);
+      };
+      await button.click();
+      await expect(l.locator("#download-update")).toBeVisible();
+      await assertBadge("neutral", "not yet initialised");
+      holdProof(releases.a.id);
+      await l.locator("#download-update").click();
+      await expect.poll(() => heldRequests, { timeout: 30000 }).toBeGreaterThan(0);
+      await assertBadge("busy", "busy");
+      await l.emulateMedia({ reducedMotion: "reduce" });
+      await expect(badge.locator("svg")).toHaveCSS("animation-name", "none");
+      await l.locator("#cancel-download").click();
+      unblockProof();
+      await assertBadge("neutral", "not yet initialised");
+      await expect(l.locator("#download-update")).toBeEnabled();
+
+      // Use a fresh browser profile: a cancelled transfer may retain
+      // individually verified bytes, which would bypass the HTTP fault below.
+      await lifecycle.close();
+      lifecycle = await browser.newContext();
+      l = await lifecycle.newPage();
+      await l.goto(base);
+      button = l.locator("#app-status-open");
+      badge = button.locator(".lab-header-badge");
+      await button.click();
+      await expect(l.locator("#download-update")).toBeVisible();
+      // The worker must reject different bytes at an immutable asset URL;
+      // readiness is not inferred from connectivity or a download request.
+      corruptRelease = releases.a.id;
+      await l.locator("#download-update").click();
+      await expect(l.locator("#app-status-error")).toContainText(/A downloaded file did not match the release/i, { timeout: 30000 });
+      await assertBadge("unavailable", "unavailable");
+      corruptRelease = null;
+      await l.locator("#download-update").click();
+      await expect(l.locator("#offline-status")).toContainText("Downloaded and ready to use offline", { timeout: 30000 });
+      await assertBadge("saved", "ready for offline use");
+
+      // A terminal update failure must keep the older verified copy green.
+      // New-version indication stays separate from readiness.
+      phase = "b";
+      await l.locator("#app-status-details").evaluate(n => { n.open = true; });
+      await l.locator("#check-update").click();
+      await expect(l.locator("#download-update")).toHaveText("Update offline copy", { timeout: 30000 });
+      await expect(button.locator(".lab-header-update")).toBeVisible();
+      await assertBadge("saved", "ready for offline use");
+      corruptRelease = releases.b.id;
+      await l.locator("#download-update").click();
+      await expect(l.locator("#app-status-error")).toContainText(/A downloaded file did not match the release/i, { timeout: 30000 });
+      await assertBadge("saved", "ready for offline use");
+      await expect(button.locator(".lab-header-update")).toBeVisible();
+      corruptRelease = null;
+      await l.locator("#download-update").click();
+      await expect(l.locator("#restart-update")).toBeVisible({ timeout: 30000 });
+      await assertBadge("saved", "ready for offline use");
+      console.log("PASS real worker badge lifecycle: fresh/held/cancelled/failed/retried first save and prior verified copy retained after failed update");
+    } finally {
+      unblockProof(); corruptRelease = null;
+      await lifecycle.close();
+    }
     console.log(
       "PASS legacy complete-copy/old-client protocol migration; empty cache never ready; two-window busy/storage veto; atomic exact-release restart; drafts, output, disclosures and routes restored; updated copy opens offline.",
     );

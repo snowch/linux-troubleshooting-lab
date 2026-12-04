@@ -107,33 +107,55 @@ header:has(.lab-header-control) :is(nav, .top-actions, .global-nav, .header-acti
   fill: currentColor !important;
   stroke: none !important;
 }
+/* Same geometry and glyph palette as the Pico shared course controls. */
 .lab-header-badge {
   position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  right: -6px;
-  bottom: -5px;
-  width: 13px;
-  height: 13px;
-  color: inherit;
+  display: grid;
+  place-items: center;
+  right: -5px;
+  bottom: -3px;
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--paper);
   border-radius: 50%;
-  background: Canvas;
+  color: white;
 }
 .lab-header-badge > svg {
   display: block;
-  width: 13px;
-  height: 13px;
+  width: 11px;
+  height: 11px;
   fill: currentColor;
 }
-.lab-header-badge[data-badge="update"] {
+.lab-header-badge:is([data-badge="ready"], [data-badge="saved"]) { background: #176b5b; }
+.lab-header-badge[data-badge="busy"] { background: #175cd3; }
+.lab-header-badge[data-badge="neutral"] { background: #52616b; }
+.lab-header-badge[data-badge="unavailable"] { background: #b42318; }
+.lab-header-badge[data-badge="paused"] { background: #92400e; }
+/* Preserve the existing separate new-release notification, never replacing
+   confirmed offline availability with a version-check result. */
+.lab-header-update {
+  position: absolute;
   right: -4px;
   top: -3px;
-  bottom: auto;
   width: 8px;
   height: 8px;
   background: currentColor;
-  outline: 2px solid Canvas;
+  border-radius: 50%;
+  outline: 2px solid var(--paper);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lab-header-badge[data-badge="busy"] > svg { animation: lab-status-spin 1s linear infinite; }
+}
+@keyframes lab-status-spin { to { transform: rotate(360deg); } }
+.header-status-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .header-theme-settings {
   display: flex;
@@ -149,27 +171,15 @@ header:has(.lab-header-control) :is(nav, .top-actions, .global-nav, .header-acti
   }
 }
 
-/* One visible runner label; the native state remains available to scripts. */
-.runner-status-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-header button.lab-header-runner > .lab-runner-label { font: inherit; white-space: nowrap; color: inherit; }
-header button.lab-header-runner > :is(#runner-summary, #code-runner-summary, #runner-state) { display: none !important; }
-.lab-runner-icon .lab-header-badge {
-  box-sizing: border-box; display: grid; place-items: center; right: -5px; bottom: -3px;
-  width: 15px; height: 15px; border: 2px solid var(--paper); border-radius: 50%;
-  background: #52616b; color: #fff;
+/* The runner retains its native status node for pinned clients/tests, not a second line. */
+header button.lab-header-runner > .lab-runner-label {
+  font: inherit;
+  white-space: nowrap;
 }
-.lab-runner-icon .lab-header-badge > svg { width: 11px; height: 11px; }
-.lab-runner-icon .lab-header-badge[data-badge="ready"] { background: #176b5b; }
-.lab-runner-icon .lab-header-badge[data-badge="busy"] { background: #175cd3; }
-.lab-runner-icon .lab-header-badge[data-badge="unavailable"] { background: #b42318; }
-.lab-runner-icon .lab-header-badge[data-badge="paused"] { background: #925500; }
-@media (prefers-reduced-motion: no-preference) {
-  .lab-runner-icon .lab-header-badge[data-badge="busy"] > svg { animation: runner-badge-spin 1s linear infinite; }
+header button.lab-header-runner > :is(#runner-summary, #code-runner-summary, #runner-state) {
+  display: none !important;
 }
-@keyframes runner-badge-spin { to { transform: rotate(360deg); } }
-@media (forced-colors: active) {
-  .lab-runner-icon .lab-header-badge[data-badge] { background: Canvas; color: ButtonText; }
-}
+
 /* Match the shared course code-runner popover, without changing other dialogs. */
 .code-runner-panel {
   position: fixed; inset: auto; margin: 0; box-sizing: border-box;

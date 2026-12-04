@@ -26,7 +26,7 @@ const root = path.resolve("dist");
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(url);
     const button = page.locator("#code-runner-open"), panel = page.locator("#code-runner-dialog");
-    for (const [width, height] of [[1280, 720], [360, 640], [320, 480]]) {
+    for (const [width, height] of [[1280, 720], [390, 800], [360, 640], [320, 480]]) {
       await page.setViewportSize({ width, height });
       await button.click();
       await expect(panel).toBeVisible();
@@ -38,6 +38,20 @@ const root = path.resolve("dist");
           r.right <= innerWidth - 7 && r.bottom <= innerHeight - 7 && el.scrollWidth <= el.clientWidth + 1;
       }));
       await expect(panel.locator("[data-close]")).toBeFocused();
+      if (width === 1280 || width === 390) {
+        await page.mouse.move(2, height - 12);
+        await page.mouse.wheel(0, 900);
+        await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+        await expect.poll(() => panel.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(7);
+        await page.keyboard.press("Escape");
+        await expect(panel).toBeHidden();
+        await expect(button).toBeFocused();
+        await expect.poll(() => button.evaluate(el => {
+          const r = el.getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= innerHeight;
+        })).toBe(true);
+        await button.click();
+      }
       if (process.env.RUNNER_SCREENSHOT_DIR) {
         await fs.mkdir(process.env.RUNNER_SCREENSHOT_DIR, { recursive: true });
         await page.screenshot({ path: path.join(process.env.RUNNER_SCREENSHOT_DIR, `runner-${width}.png`) });
@@ -74,9 +88,16 @@ const root = path.resolve("dist");
     const trigger = fallbackPage.locator("#code-runner-open"), controls = fallbackPage.locator("#code-runner-dialog");
     await trigger.click();
     await expect(controls).toBeVisible();
+    await fallbackPage.mouse.move(2, 700);
+    await fallbackPage.mouse.wheel(0, 900);
+    await expect.poll(() => fallbackPage.evaluate(() => scrollY)).toBeGreaterThan(100);
     await fallbackPage.keyboard.press("Escape");
     await expect(controls).toBeHidden();
     await expect(trigger).toBeFocused();
+    await expect.poll(() => trigger.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight;
+    })).toBe(true);
     await trigger.click();
     await expect(controls).toBeVisible();
     await fallbackPage.mouse.click(8, 700);
