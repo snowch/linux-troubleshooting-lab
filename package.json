@@ -8,11 +8,12 @@
     "node": ">=22"
   },
   "scripts": {
+    "test:runner-panel": "node tests/runner-panel.cjs",
     "dev": "npm run build && node scripts/serve.mjs",
     "build": "node scripts/build.mjs",
     "test": "node scripts/check.mjs",
     "check": "npm run build && npm test",
-    "test:browser": "node tests/update-browser.cjs && node tests/shared-browser.cjs"
+    "test:browser": "node tests/runner-panel.cjs && node tests/update-browser.cjs && node tests/shared-browser.cjs"
   },
   "devDependencies": {
     "playwright": "1.56.1"

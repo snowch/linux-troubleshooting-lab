@@ -1,4 +1,5 @@
 // Copyright © 2026 Christopher Snow. Common course chrome; execution stays in the lab adapter.
+import { mountRunnerPanel } from "./header-controls.mjs";
 import { materialSymbol as icon } from "./material-symbols.mjs";
 import { saveReadingState } from "./experiment-state.mjs";
 import { mountRuntimeRecovery } from "./runtime-recovery.mjs";
@@ -34,14 +35,15 @@ export function mountCourseShell({ course, references, api }) {
     idle = Number(read("runner-idle")) || 30,
     stopping = false,
     idleBlocked = false,
-    origin;
+    startFailed = false;
   if (![5, 15, 30, 60].includes(idle)) idle = 30;
-  const dialog = document.createElement("dialog");
+  const dialog = document.createElement("section");
   dialog.id = "code-runner-dialog";
   dialog.setAttribute("aria-labelledby", "runner-title");
   dialog.innerHTML =
-    '<div class="status-heading"><h2 id="runner-title">Code runner</h2><button type="button" data-close>Close</button></div><p id="runner-detail" role="status"></p><progress id="runner-progress" aria-label="Code runner activity" hidden></progress><p>Linux and its build tools use this device’s CPU and memory. Keeping the guest ready makes later runs faster.</p><p>Free memory saves files in /root and /tmp, then stops Linux. The next start restores those files in a fresh guest; running processes and loaded kernel state are not restored. Your lesson code and results are kept.</p><label for="runner-idle">Stop after time without a run</label><select id="runner-idle"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option></select><p id="runner-idle-note">Automatic stopping waits for experiments to finish. After manual shell use, free memory yourself when the shell session is finished.</p><details id="saved-files-tools"><summary>Saved Linux files</summary><p>Download a copy before discarding saved guest files. Lesson source, results and completion marks are separate.</p><button type="button" data-download-saved>Download saved Linux files</button><button type="button" data-clear-saved>Discard saved Linux files</button></details><p id="runner-error" role="alert"></p><div class="status-actions"><button type="button" class="primary" data-start>Start runner</button><button type="button" data-free>Free memory</button><button type="button" data-download-files>Download Linux files</button></div>';
+    '<div class="status-heading"><h2 id="runner-title">Code runner</h2><button type="button" data-close>Close</button></div><p id="runner-detail" role="status"></p><progress id="runner-progress" aria-label="Code runner activity" hidden></progress><p>Linux and its build tools use this device’s CPU and memory. Keeping the guest ready makes later runs faster.</p><label class="runner-timeout" for="runner-idle">Keep ready between runs</label><select id="runner-idle" aria-describedby="runner-idle-note"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option></select><p id="runner-idle-note" class="runner-setting-note">Frees memory after this time without a run, waiting for experiments to finish. After manual shell use, free memory yourself when the session is finished. Saved in this browser.</p><details id="saved-files-tools"><summary>Saved Linux files</summary><p>Download a copy before discarding saved guest files. Lesson source, results and completion marks are separate.</p><button type="button" data-download-saved>Download saved Linux files</button><button type="button" data-clear-saved>Discard saved Linux files</button></details><p id="runner-error" role="alert"></p><div class="status-actions"><button type="button" data-start>Start code runner</button><button type="button" data-free>Free memory</button><button type="button" data-download-files>Download Linux files</button></div><p class="runner-setting-note">Stopping keeps your lesson code and results. Files in /root and /tmp are saved and restored in a fresh guest; running processes and loaded kernel state are not restored.</p>';
   document.body.append(dialog);
+  const runnerPanel = mountRunnerPanel($("code-runner-open"), dialog);
   const intro = document.createElement("dialog");
   intro.id = "runner-intro";
   intro.setAttribute("aria-labelledby", "runner-intro-title");
@@ -70,40 +72,37 @@ export function mountCourseShell({ course, references, api }) {
   const recovery = mountRuntimeRecovery({
     save: saveReadingState,
     runLabel: "Run in Linux",
+    beforeOpen() {
+      const focus = runnerPanel.opened() ? $("code-runner-open") : document.activeElement;
+      runnerPanel.close();
+      return focus;
+    },
   });
   function acknowledge() {
     acknowledged = true;
     write("runner-intro:1", "1");
   }
   function open() {
-    origin = document.activeElement;
     update();
-    dialog.showModal();
-    dialog.querySelector("[data-close]").focus();
+    runnerPanel.open(document.activeElement?.tagName === "BUTTON" ? document.activeElement : $("code-runner-open"));
   }
-  function close() {
-    dialog.close();
-    origin?.focus({ preventScroll: true });
-  }
-  $("code-runner-open").onclick = open;
-  dialog.querySelector("[data-close]").onclick = close;
-  dialog.addEventListener("cancel", (event) => {
-    event.preventDefault();
-    close();
-  });
+  $("code-runner-open").onclick = () => runnerPanel.opened() ? runnerPanel.close(true) : open();
   dialog.querySelector("#runner-idle").value = String(idle);
   dialog.querySelector("#runner-idle").onchange = (event) => {
     idle = Number(event.target.value);
-    write("runner-idle", String(idle));
+    const saved = write("runner-idle", String(idle));
+    dialog.querySelector("#runner-idle-note").textContent = "Frees memory after this time without a run, waiting for experiments to finish. After manual shell use, free memory yourself when the session is finished. " + (saved ? "Saved in this browser." : "The browser could not save this setting.");
     lastUsed = Date.now();
   };
   async function start() {
     acknowledge();
+    startFailed = false;
     lastUsed = Date.now();
     $("runner-error").textContent = "";
     try {
       await api.start();
     } catch (error) {
+      startFailed = true;
       $("runner-error").textContent = error.message;
       if (
         /fetch|network|HTTP|manifest|could not load|WebAssembly/i.test(
@@ -134,7 +133,7 @@ export function mountCourseShell({ course, references, api }) {
       showAttention(
         "Linux could not save its files. It is kept running. Open Code runner to retry when you are ready.",
       );
-      if (!automatic && !dialog.open) open();
+      if (!automatic && !runnerPanel.opened()) open();
     } finally {
       stopping = false;
       update();
@@ -175,27 +174,37 @@ export function mountCourseShell({ course, references, api }) {
   dialog.querySelector("[data-start]").onclick = start;
   dialog.querySelector("[data-free]").onclick = () => free();
   function update() {
+    const focusedAction = document.activeElement;
     const state = api.state();
     $("saved-files-tools").hidden = state.ready || state.busy || stopping;
     $("runner-summary").textContent = stopping ? "Saving files" : state.phase;
+    if (state.ready) startFailed = false;
+    $("code-runner-open").dataset.runnerState = stopping || state.busy ? "busy" : state.ready ? "ready" : state.unavailable || startFailed ? "unavailable" : "neutral";
     document.getElementById("runner-progress").hidden =
       !stopping && !state.busy;
     $("runner-detail").textContent = stopping
       ? "Saving Linux files before freeing memory."
       : state.detail ||
         {
-          Stopped: "Stopped. Your next run starts Linux.",
+          Stopped: "Run in Linux in a lesson to start the code runner automatically.",
           Ready: "Ready for another run.",
           Starting: "Preparing Linux.",
           Running: "An experiment is running.",
         }[state.phase] ||
         state.phase;
+    dialog.querySelector("[data-start]").hidden = state.ready;
+    dialog.querySelector("[data-free]").hidden = !state.ready;
+    dialog.querySelector("[data-download-files]").hidden = !state.ready;
     dialog.querySelector("[data-start]").disabled =
       state.phase !== "Stopped" || stopping;
     dialog.querySelector("[data-free]").disabled =
       !state.ready || state.busy || stopping;
     dialog.querySelector("[data-download-files]").disabled =
       !state.ready || state.busy || stopping;
+    if (runnerPanel.opened() && dialog.contains(focusedAction) &&
+        (focusedAction.closest("[hidden]") || focusedAction.disabled) &&
+        !document.querySelector("dialog[open]"))
+      dialog.querySelector("[data-close]").focus();
   }
   window.labControls = {
     confirmStart: async () => {

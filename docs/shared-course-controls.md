@@ -49,3 +49,39 @@ Passing these functional checks does not establish learning effectiveness or phy
 Recovery snapshot identity excludes the operational download and gpu-release query parameters, while keeping lesson hashes, search and step parameters. Recovery may remove those operational parameters before reloading; the same per-window snapshot must still restore. The small-release browser fixture verifies this path.
 
 A manual foreground command is labelled Shell running, with Run/free-memory actions blocked and Interrupt shell command kept usable. Ctrl-C can flush queued terminal input, so interruption waits for the actual shell prompt before sending a fresh completion marker, rather than waiting forever for the original one. The real guest browser journey waits for a command-start marker, interrupts a long sleep and verifies that the controls recover before testing saved files.
+
+## Permanent global tool status standard
+
+Follow the Pico Embedded Lab compact Offline overlay: the existing 24px icon
+carries a 15px circle at right −5px/bottom −3px, separated from the page by a
+2px surface border. Its white 11px glyph conveys state independently of colour:
+green tick (#176b5b) verified ready, blue activity (#175cd3) genuinely busy,
+grey (#52616b) not yet initialised or released (runner dot, Offline dash), red exclamation (#b42318)
+actual guest/verification failure, amber pause (#92400e) an actual paused
+download. Keep the existing single-line names, buttons, hit areas and dialogs.
+The decorative overlay never takes focus; the accessible name and polite
+announcement describe availability; activity stays static under reduced motion.
+
+For Linux, a cold or freed guest is neutral; a successfully booted guest is
+ready. Booting, compiling, executing, shell commands or saving files are busy.
+An interrupted startup returns to its preceding availability, and an interrupted
+run, ordinary learner compile error or program exit returns to ready while
+the guest survives. Failed boot is unavailable until a real successful retry.
+Keep execution outcomes and recovery instructions beside the workbench.
+Offline readiness follows actual service-worker verification, not connectivity
+or checking for newer releases. A retained complete copy stays ready after an
+update check; explicit transfer/verification and resumable paused downloads are
+separate. Retain the existing new-release notification dot independently of
+the readiness badge. The dialog retains all release and recovery details.
+
+
+### Runner panel keyboard focus
+
+The anchored runner panel stays within the viewport while the underlying page
+scrolls. Escape or Close returns focus to the opening control and reveals it
+if it scrolled offscreen. When a runner action becomes disabled or hidden
+during preparation or release, focus moves to the stable Close button only
+if that action had focus; asynchronous state changes must not steal outside
+focus. The panel regression exercises actual wheel scrolling in native and
+fallback modes, and the real guest journey checks keyboard Start and Free
+memory focus handoff without changing execution or saved-file semantics.
