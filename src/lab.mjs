@@ -571,7 +571,7 @@ function loadStoredRun(name){if(latestRuns.has(name))return;try{const saved=JSON
 const api = {
  currentLesson: () => lesson,
  isBusy: () => Boolean(activeRun || resetting || starting || maintenance || manualShellBusy || manualShellTouched),
- state: () => ({ready:guestReady,busy:Boolean(activeRun || resetting || starting || maintenance || manualShellBusy),idleEligible:!manualShellTouched,detail:manualShellBusy?'A Linux shell command is running. Use Interrupt shell command in the shell tools to stop it before freeing memory.':startupMessage||activeRun?.message||'',phase:maintenance?'Saving files':starting||activeRun?.controller?'Starting':manualShellBusy?'Shell running':activeRun?'Running':guestReady?'Ready':'Stopped'}),
+ state: () => ({ready:guestReady,unavailable:!guestReady && Boolean(infrastructureError),busy:Boolean(activeRun || resetting || starting || maintenance || manualShellBusy),idleEligible:!manualShellTouched,detail:manualShellBusy?'A Linux shell command is running. Use Interrupt shell command in the shell tools to stop it before freeing memory.':startupMessage||activeRun?.message||'',phase:maintenance?'Saving files':starting||activeRun?.controller?'Starting':manualShellBusy?'Shell running':activeRun?'Running':guestReady?'Ready':'Stopped'}),
  async start(){
   if(guestReady)return;
   if(starting||activeRun||maintenance)throw Error('Wait for the current runner action to finish.');

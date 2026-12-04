@@ -256,10 +256,7 @@ dialog::backdrop {
 #runner-error {
   color: var(--ink);
 }
-#code-runner-dialog select {
-  display: block;
-  margin-block: 12px;
-}
+#code-runner-dialog #runner-error:empty { display: none; }
 #runner-idle-note {
   font-size: 14px;
   color: var(--muted);

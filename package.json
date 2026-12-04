@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "test:runner-panel": "node tests/runner-panel.cjs",
     "dev": "npm run build && node scripts/serve.mjs",
     "build": "node scripts/build.mjs",
     "test": "node scripts/check.mjs",
